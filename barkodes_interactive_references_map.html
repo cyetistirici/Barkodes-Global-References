@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Barkodes – Interactive Global References Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <style>
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    #app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+    header {
+      display: flex; gap: 12px; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: #0b1f3a; color: #fff;
+      box-shadow: 0 2px 10px rgba(0,0,0,.15);
+    }
+    .brand { display:flex; flex-direction:column; line-height:1.1; }
+    .brand b { font-size: 14px; letter-spacing: .3px; }
+    .brand span { font-size: 12px; opacity: .85; }
+    .controls { display:flex; gap: 10px; align-items:center; flex-wrap: wrap; }
+    .pill {
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.08);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .pill.active { background: rgba(255,255,255,.18); }
+    #map { height: 100%; width: 100%; }
+    .legend {
+      position: absolute; bottom: 12px; left: 12px; z-index: 999;
+      background: rgba(255,255,255,.92); border-radius: 12px; padding: 10px 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.12); max-width: 340px;
+      font-size: 12px;
+    }
+    .legend h4 { margin: 0 0 6px 0; font-size: 12px; }
+    .legend .row { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip {
+      border: 1px solid rgba(0,0,0,.12);
+      background: #fff;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .note { margin-top: 8px; opacity: .75; }
+    .popup-title { font-weight: 700; margin-bottom: 4px; }
+    .popup-meta { font-size: 12px; opacity: .9; margin-bottom: 6px; }
+    .popup-solutions { font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <b>BARKODES – Global Project References Map</b>
+      <span id="subtitle">Click a marker to see details • Language: TR</span>
+    </div>
+    <div class="controls">
+      <div class="pill active" id="langTR">TR</div>
+      <div class="pill" id="langEN">EN</div>
+      <div class="pill active" id="filterAll">All</div>
+      <div class="pill" id="filterPayment">Payment</div>
+      <div class="pill" id="filterAccess">Access Control</div>
+      <div class="pill" id="filterTicket">Ticketing</div>
+      <div class="pill" id="filterTnA">T&A</div>
+    </div>
+  </header>
+  <div style="position:relative;">
+    <div id="map"></div>
+    <div class="legend" id="legend">
+      <h4 id="legendTitle">Legend / Çözümler</h4>
+      <div class="row" id="legendRow"></div>
+      <div class="note" id="note">
+        TR/EN toggle changes popup language. Filters show projects that include the selected solution category.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const solutionLabels = {"ticketing": {"tr": "Biletleme", "en": "Ticketing"}, "payment": {"tr": "Ödeme Sistemleri", "en": "Payment Systems"}, "access_control": {"tr": "Geçiş Kontrol Sistemleri", "en": "Access Control Systems"}, "time_attendance": {"tr": "PDKS / Puantaj", "en": "Time & Attendance"}, "visitor_mgmt": {"tr": "Ziyaretçi Yönetimi", "en": "Visitor Management"}, "vehicle_tracking": {"tr": "Araç Takip", "en": "Vehicle Tracking"}, "integration": {"tr": "Entegrasyon", "en": "Integration"}, "stadium_access": {"tr": "Stadyum Geçiş", "en": "Stadium Access"}};
+  const projects = [{"id": "TR-IST-BJK", "lat": 41.043, "lon": 29.009, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "BJK Spor Müzesi", "name_en": "BJK Sports Museum", "solutions": ["access_control", "ticketing"]}, {"id": "TR-IST-EXTREM", "lat": 41.015, "lon": 28.979, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Extrem Park", "name_en": "Extrem Park", "solutions": ["payment", "access_control"]}, {"id": "TR-ANK-EXTREM", "lat": 39.933, "lon": 32.86, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Ankara", "city_en": "Ankara", "name_tr": "Extrem Park", "name_en": "Extrem Park", "solutions": ["payment", "access_control"]}, {"id": "TR-BUR-EXTREM", "lat": 40.195, "lon": 29.06, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Bursa", "city_en": "Bursa", "name_tr": "Extrem Park", "name_en": "Extrem Park", "solutions": ["payment", "access_control"]}, {"id": "TR-IST-AQUA", "lat": 41.079, "lon": 29.025, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İstanbul Akvaryum", "name_en": "Istanbul Aquarium", "solutions": ["ticketing", "payment"]}, {"id": "TR-IST-FLAY", "lat": 41.02, "lon": 28.975, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Flayzone", "name_en": "Flayzone", "solutions": ["payment"]}, {"id": "TR-IST-GALATA", "lat": 41.0256, "lon": 28.9744, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Galata Kulesi", "name_en": "Galata Tower", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-ISLAM", "lat": 41.0086, "lon": 28.9802, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İslam Eserleri Müzesi", "name_en": "Museum of Turkish and Islamic Arts", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-AYA-EXP", "lat": 41.0086, "lon": 28.9802, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Ayasofya Deneyim Müzesi", "name_en": "Hagia Sophia Experience Museum", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-AYA-CAMII", "lat": 41.0086, "lon": 28.9802, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Ayasofya Camii Müzesi", "name_en": "Hagia Sophia Mosque Museum", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-AYA", "lat": 41.0086, "lon": 28.9802, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Ayasofya Müzesi", "name_en": "Hagia Sophia Museum", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-ANADOLU", "lat": 41.039, "lon": 29.053, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İBB Anadolu Hisarı", "name_en": "Istanbul Metropolitan Municipality – Anadolu Hisarı", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-FESHANE", "lat": 41.048, "lon": 28.94, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İBB Feshane Artİstanbul", "name_en": "Istanbul Metropolitan Municipality – Feshane ArtIstanbul", "solutions": ["visitor_mgmt", "access_control"]}, {"id": "TR-IST-TEKFUR", "lat": 41.034, "lon": 28.938, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İBB Tekfur Sarayı Müzesi", "name_en": "Istanbul Metropolitan Municipality – Tekfur Palace Museum", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-YEREBATAN", "lat": 41.0085, "lon": 28.9779, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İBB Yerebatan Sarnıcı", "name_en": "Istanbul Metropolitan Municipality – Basilica Cistern", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IST-KARIYE", "lat": 41.031, "lon": 28.939, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Kariye Camii", "name_en": "Chora Mosque", "solutions": ["visitor_mgmt", "access_control"]}, {"id": "TR-IST-TOY", "lat": 40.967, "lon": 29.058, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Oyuncak Müzesi", "name_en": "Toy Museum", "solutions": ["ticketing"]}, {"id": "TR-IST-SEYIR", "lat": 41.025, "lon": 29.015, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "Seyir Terası", "name_en": "Observation Terrace", "solutions": ["ticketing"]}, {"id": "TR-VAN-URARTU", "lat": 38.494, "lon": 43.38, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Van", "city_en": "Van", "name_tr": "Urartu Müzesi", "name_en": "Urartu Museum", "solutions": ["ticketing"]}, {"id": "TR-IZM-EFES", "lat": 38.423, "lon": 27.142, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İzmir", "city_en": "Izmir", "name_tr": "Kültür Bakanlığı Efes Müzesi", "name_en": "Ministry of Culture – Ephesus Museum", "solutions": ["ticketing", "access_control"]}, {"id": "TR-IZM-MENEMEN", "lat": 38.607, "lon": 27.069, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İzmir", "city_en": "Izmir", "name_tr": "Menemen Belediyesi Çocuk Köyü Projesi", "name_en": "Menemen Municipality Children’s Village Project", "solutions": ["visitor_mgmt", "payment"]}, {"id": "TR-COR-BEDESTEN", "lat": 40.548, "lon": 34.953, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Çorum", "city_en": "Corum", "name_tr": "Çorum Belediyesi Bedesten Aile Yaşam Merkezi", "name_en": "Corum Municipality Bedesten Family Life Center", "solutions": ["visitor_mgmt"]}, {"id": "TR-DEN-HIERA", "lat": 37.783, "lon": 29.094, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Denizli", "city_en": "Denizli", "name_tr": "Kültür Bakanlığı Hierapolis Deneyim Müzesi", "name_en": "Ministry of Culture – Hierapolis Experience Museum", "solutions": ["ticketing"]}, {"id": "TR-DEN-PAM", "lat": 37.916, "lon": 29.118, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Denizli", "city_en": "Denizli", "name_tr": "Pamukkale Müzesi", "name_en": "Pamukkale Museum", "solutions": ["ticketing"]}, {"id": "TR-FET-ORKA", "lat": 36.621, "lon": 29.116, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Fethiye", "city_en": "Fethiye", "name_tr": "Orka Aqua Park", "name_en": "Orka Aqua Park", "solutions": ["payment"]}, {"id": "TR-OSM-MASAL", "lat": 37.074, "lon": 36.245, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Osmaniye", "city_en": "Osmaniye", "name_tr": "Masal Park", "name_en": "Masal Park", "solutions": ["payment"]}, {"id": "TR-MAN-KENT", "lat": 36.786, "lon": 31.444, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Manavgat", "city_en": "Manavgat", "name_tr": "Manavgat Kent Müzesi", "name_en": "Manavgat City Museum", "solutions": ["ticketing"]}, {"id": "TR-MAN-SEL", "lat": 36.788, "lon": 31.448, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Manavgat", "city_en": "Manavgat", "name_tr": "Manavgat Şelalesi", "name_en": "Manavgat Waterfall", "solutions": ["ticketing"]}, {"id": "TR-ANT-FURFUN", "lat": 36.896, "lon": 30.713, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Antalya", "city_en": "Antalya", "name_tr": "Furfun (Barut)", "name_en": "Furfun (Barut)", "solutions": ["payment"]}, {"id": "TR-BOD-DEDE", "lat": 37.034, "lon": 27.43, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Bodrum", "city_en": "Bodrum", "name_tr": "Aquapark (Dedeman)", "name_en": "Aquapark (Dedeman)", "solutions": ["payment"]}, {"id": "TR-BAT-HAS", "lat": 37.888, "lon": 41.132, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Batman", "city_en": "Batman", "name_tr": "Hasankeyf Müzesi", "name_en": "Hasankeyf Museum", "solutions": ["ticketing"]}, {"id": "TR-KAY-TALAS", "lat": 38.69, "lon": 35.566, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Kayseri", "city_en": "Kayseri", "name_tr": "Talas Belediyesi Kütüphanesi", "name_en": "Talas Municipality Library", "solutions": ["access_control"]}, {"id": "TR-KAR-MAXFUN", "lat": 40.753, "lon": 30.024, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Kartepe", "city_en": "Kartepe", "name_tr": "Max Fun", "name_en": "Max Fun", "solutions": ["payment"]}, {"id": "TR-KAR-MACERA", "lat": 40.753, "lon": 30.024, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Kartepe", "city_en": "Kartepe", "name_tr": "Kartepe Macera Parkı", "name_en": "Kartepe Adventure Park", "solutions": ["payment"]}, {"id": "TR-SAP-MACERA", "lat": 40.693, "lon": 30.266, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Sapanca", "city_en": "Sapanca", "name_tr": "Kartepe Macera Parkı", "name_en": "Kartepe Adventure Park", "solutions": ["payment"]}, {"id": "TR-SKI-BUR", "lat": 40.066, "lon": 29.219, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Bursa", "city_en": "Bursa", "name_tr": "Türkiye Kayak Federasyonu Kayak Merkezi", "name_en": "Turkish Ski Federation Ski Center", "solutions": ["access_control"]}, {"id": "TR-SKI-ILG", "lat": 41.0, "lon": 33.7, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Ilgaz", "city_en": "Ilgaz", "name_tr": "Türkiye Kayak Federasyonu Kayak Merkezi", "name_en": "Turkish Ski Federation Ski Center", "solutions": ["access_control"]}, {"id": "TR-SKI-KAR", "lat": 40.753, "lon": 30.024, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Kartepe", "city_en": "Kartepe", "name_tr": "Türkiye Kayak Federasyonu Kayak Merkezi", "name_en": "Turkish Ski Federation Ski Center", "solutions": ["access_control"]}, {"id": "TR-SKI-ORD", "lat": 40.984, "lon": 37.879, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Ordu", "city_en": "Ordu", "name_tr": "Türkiye Kayak Federasyonu Kayak Merkezi", "name_en": "Turkish Ski Federation Ski Center", "solutions": ["access_control"]}, {"id": "TR-IST-AIRPORT", "lat": 41.275, "lon": 28.751, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "İstanbul Havalimanı", "name_en": "Istanbul Airport", "solutions": ["access_control", "time_attendance"]}, {"id": "TR-IST-THY", "lat": 41.275, "lon": 28.751, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "İstanbul", "city_en": "Istanbul", "name_tr": "THY / TGS", "name_en": "Turkish Airlines / TGS", "solutions": ["time_attendance", "access_control"]}, {"id": "TR-TR-ARAS", "lat": 39.0, "lon": 35.0, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Türkiye Geneli", "city_en": "Nationwide (Turkey)", "name_tr": "ARAS KARGO", "name_en": "ARAS Cargo", "solutions": ["time_attendance", "vehicle_tracking"]}, {"id": "TR-TR-OTOKAR", "lat": 39.0, "lon": 35.0, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Türkiye", "city_en": "Turkey", "name_tr": "OTOKAR", "name_en": "OTOKAR", "solutions": ["time_attendance", "vehicle_tracking", "integration"]}, {"id": "TR-TR-PEPSI", "lat": 39.0, "lon": 35.0, "country_tr": "Türkiye", "country_en": "Turkey", "city_tr": "Türkiye", "city_en": "Turkey", "name_tr": "PepsiCo Fabrikaları", "name_en": "PepsiCo Factories", "solutions": ["time_attendance", "visitor_mgmt", "access_control"]}, {"id": "AZ-BAKU-TOFIQ", "lat": 40.375, "lon": 49.832, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Bakü", "city_en": "Baku", "name_tr": "Tofiq Bahramov Stadyumu", "name_en": "Tofiq Bahramov Stadium", "solutions": ["stadium_access", "ticketing", "access_control"]}, {"id": "AZ-KHANKENDI", "lat": 39.817, "lon": 46.752, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Hankendi", "city_en": "Khankendi", "name_tr": "Khankendi Stadium", "name_en": "Khankendi Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "AZ-GENCE", "lat": 40.682, "lon": 46.36, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Gence", "city_en": "Ganja", "name_tr": "Gence Stadium", "name_en": "Gence Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "AZ-BAKU-MALL", "lat": 40.409, "lon": 49.867, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Bakü", "city_en": "Baku", "name_tr": "Bakıkhanov Mall", "name_en": "Bakikhanov Mall", "solutions": ["payment", "access_control"]}, {"id": "US-NY-VIAMALL", "lat": 40.7128, "lon": -74.006, "country_tr": "ABD", "country_en": "USA", "city_tr": "New York", "city_en": "New York", "name_tr": "Via Mall New Amsterdam", "name_en": "Via Mall New Amsterdam", "solutions": ["payment"]}, {"id": "DZ-ALG-ALI", "lat": 36.7538, "lon": 3.0588, "country_tr": "Cezayir", "country_en": "Algeria", "city_tr": "Cezayir", "city_en": "Algiers", "name_tr": "Ali La Pointe Stadyumu", "name_en": "Ali La Pointe Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "DZ-BECHAR", "lat": 31.6167, "lon": -2.2167, "country_tr": "Cezayir", "country_en": "Algeria", "city_tr": "Bechar", "city_en": "Bechar", "name_tr": "Bechar Spor Kompleksi", "name_en": "Bechar Sports Complex", "solutions": ["access_control"]}, {"id": "DZ-TIZI", "lat": 36.711, "lon": 4.046, "country_tr": "Cezayir", "country_en": "Algeria", "city_tr": "Tizi Ouzou", "city_en": "Tizi Ouzou", "name_tr": "Tizi Ouzou Stadyumu", "name_en": "Tizi Ouzou Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "DZ-ORAN-MALL", "lat": 35.697, "lon": -0.63, "country_tr": "Cezayir", "country_en": "Algeria", "city_tr": "Oran", "city_en": "Oran", "name_tr": "Grand Oran Mall", "name_en": "Grand Oran Mall", "solutions": ["payment"]}, {"id": "DZ-SETIF-MALL", "lat": 36.191, "lon": 5.413, "country_tr": "Cezayir", "country_en": "Algeria", "city_tr": "Setif", "city_en": "Setif", "name_tr": "Setif Mall", "name_en": "Setif Mall", "solutions": ["payment"]}, {"id": "GM-BANJUL-IND", "lat": 13.4549, "lon": -16.579, "country_tr": "Gambiya", "country_en": "Gambia", "city_tr": "Banjul/Bakau", "city_en": "Banjul/Bakau", "name_tr": "Bağımsızlık Stadyumu", "name_en": "Independence Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "GE-TBS-MIKH", "lat": 41.701, "lon": 44.793, "country_tr": "Gürcistan", "country_en": "Georgia", "city_tr": "Tiflis", "city_en": "Tbilisi", "name_tr": "Mikheil Meskhi Stadyumu", "name_en": "Mikheil Meskhi Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "GE-TBS-DINAMO", "lat": 41.716, "lon": 44.783, "country_tr": "Gürcistan", "country_en": "Georgia", "city_tr": "Tiflis", "city_en": "Tbilisi", "name_tr": "Dinamo Arena", "name_en": "Dinamo Arena Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "GE-KUT-KUTAISI", "lat": 42.267, "lon": 42.706, "country_tr": "Gürcistan", "country_en": "Georgia", "city_tr": "Kutaisi", "city_en": "Kutaisi", "name_tr": "Kutaisi Stadyumu", "name_en": "Kutaisi Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "KZ-TURK-KARV", "lat": 43.297, "lon": 68.251, "country_tr": "Kazakistan", "country_en": "Kazakhstan", "city_tr": "Türkistan", "city_en": "Turkistan", "name_tr": "Karvansaray Projesi", "name_en": "Karvansaray Project", "solutions": ["ticketing", "payment"]}, {"id": "XK-BREZ-SKI", "lat": 42.213, "lon": 21.028, "country_tr": "Kosova", "country_en": "Kosovo", "city_tr": "Brezovica", "city_en": "Brezovica", "name_tr": "Kosova Kayak Merkezi", "name_en": "Kosovo Ski Center", "solutions": ["access_control"]}, {"id": "MK-OHR-TERM", "lat": 41.117, "lon": 20.801, "country_tr": "Kuzey Makedonya", "country_en": "North Macedonia", "city_tr": "Ohri", "city_en": "Ohrid", "name_tr": "Ohri Otogar Projesi", "name_en": "Ohrid Bus Terminal Project", "solutions": ["ticketing", "access_control"]}, {"id": "TJ-DUS-SPORT", "lat": 38.559, "lon": 68.787, "country_tr": "Tacikistan", "country_en": "Tajikistan", "city_tr": "Duşanbe", "city_en": "Dushanbe", "name_tr": "Duşanbe Spor Kompleksi", "name_en": "Dushanbe Sports Complex", "solutions": ["access_control"]}, {"id": "TM-AWAZA-AQUA", "lat": 40.022, "lon": 52.984, "country_tr": "Türkmenistan", "country_en": "Turkmenistan", "city_tr": "Awaza", "city_en": "Awaza", "name_tr": "Awaza Aquapark Projesi", "name_en": "Awaza Aquapark Project", "solutions": ["payment"]}, {"id": "UG-HOIMA-STAD", "lat": 1.435, "lon": 31.343, "country_tr": "Uganda", "country_en": "Uganda", "city_tr": "Hoima", "city_en": "Hoima", "name_tr": "Hoima Stadyumu", "name_en": "Hoima Stadium", "solutions": ["stadium_access", "access_control"]}, {"id": "SD-KRT-RAIL", "lat": 15.5007, "lon": 32.5599, "country_tr": "Sudan", "country_en": "Sudan", "city_tr": "Hartum", "city_en": "Khartoum", "name_tr": "Sudan Devlet Demiryolları", "name_en": "Sudan State Railways", "solutions": ["ticketing", "payment"]}, {"id": "AZ-BAKU-ADA", "lat": 40.409, "lon": 49.867, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Bakü", "city_en": "Baku", "name_tr": "Azerbaycan Diplomatik Akademi", "name_en": "Azerbaijan Diplomatic Academy", "solutions": ["access_control"]}, {"id": "CY-NIC-MUSE", "lat": 35.185, "lon": 33.382, "country_tr": "KKTC / Kıbrıs", "country_en": "Cyprus (TRNC)", "city_tr": "Lefkoşa", "city_en": "Nicosia", "name_tr": "Kıbrıs Müzeleri", "name_en": "Cyprus Museums", "solutions": ["ticketing", "access_control"]}, {"id": "MULTI-CITY-HOSP", "lat": 25.0, "lon": 45.0, "country_tr": "Çeşitli Ülkeler", "country_en": "Multiple Countries", "city_tr": "—", "city_en": "—", "name_tr": "Şehir Hastaneleri", "name_en": "City Hospitals", "solutions": ["access_control"]}, {"id": "AZ-BAKU-SOCAR", "lat": 40.409, "lon": 49.867, "country_tr": "Azerbaycan", "country_en": "Azerbaijan", "city_tr": "Bakü", "city_en": "Baku", "name_tr": "SOCAR", "name_en": "SOCAR", "solutions": ["time_attendance", "access_control"]}];
+
+  let lang = "tr";   // "tr" or "en"
+  let activeFilter = "all"; // all | payment | access_control | ticketing | time_attendance
+
+  const map = L.map('map', { zoomControl: true }).setView([25, 20], 2);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  function solutionText(keys) {
+    const labels = keys
+      .map(k => solutionLabels[k])
+      .filter(Boolean)
+      .map(obj => lang === "tr" ? obj.tr : obj.en);
+    return labels.join(" • ");
+  }
+
+  function passesFilter(p) {
+    if (activeFilter === "all") return true;
+    return p.solutions.includes(activeFilter);
+  }
+
+  const markersLayer = L.layerGroup().addTo(map);
+
+  function buildPopup(p) {
+    const title = lang === "tr" ? p.name_tr : p.name_en;
+    const loc = lang === "tr"
+      ? `${p.city_tr} – ${p.country_tr}`
+      : `${p.city_en} – ${p.country_en}`;
+
+    const sol = solutionText(p.solutions);
+
+    const locLabel = lang === "tr" ? "Lokasyon" : "Location";
+    const solLabel = lang === "tr" ? "Çözüm" : "Solutions";
+
+    return `
+      <div>
+        <div class="popup-title">${title}</div>
+        <div class="popup-meta"><b>${locLabel}:</b> ${loc}</div>
+        <div class="popup-solutions"><b>${solLabel}:</b> ${sol}</div>
+      </div>
+    `;
+  }
+
+  function renderMarkers() {
+    markersLayer.clearLayers();
+    const visible = projects.filter(p => passesFilter(p));
+    visible.forEach(p => {
+      const m = L.marker([p.lat, p.lon]);
+      m.bindPopup(buildPopup(p), { maxWidth: 320 });
+      markersLayer.addLayer(m);
+    });
+  }
+
+  function setActive(el, on) {
+    if (on) el.classList.add('active');
+    else el.classList.remove('active');
+  }
+
+  function updateLegend() {
+    const row = document.getElementById('legendRow');
+    row.innerHTML = "";
+    const keys = Object.keys(solutionLabels);
+    keys.forEach(k => {
+      const chip = document.createElement('div');
+      chip.className = "chip";
+      chip.textContent = (lang === "tr" ? solutionLabels[k].tr : solutionLabels[k].en);
+      row.appendChild(chip);
+    });
+    document.getElementById('subtitle').textContent =
+      (lang === "tr")
+        ? "Bir pini tıklayarak detayları görün • Dil: TR"
+        : "Click a marker to see details • Language: EN";
+    document.getElementById('legendTitle').textContent =
+      (lang === "tr") ? "Çözümler" : "Legend / Solutions";
+    document.getElementById('note').textContent =
+      (lang === "tr")
+        ? "TR/EN seçimi popup dilini değiştirir. Filtreler, seçili çözümü içeren projeleri gösterir."
+        : "TR/EN toggle changes popup language. Filters show projects that include the selected solution category.";
+  }
+
+  // Language buttons
+  const btnTR = document.getElementById('langTR');
+  const btnEN = document.getElementById('langEN');
+  btnTR.onclick = () => {
+    lang = "tr";
+    setActive(btnTR, true); setActive(btnEN, false);
+    updateLegend();
+    renderMarkers();
+  };
+  btnEN.onclick = () => {
+    lang = "en";
+    setActive(btnTR, false); setActive(btnEN, true);
+    updateLegend();
+    renderMarkers();
+  };
+
+  // Filter buttons
+  const fAll = document.getElementById('filterAll');
+  const fPay = document.getElementById('filterPayment');
+  const fAcc = document.getElementById('filterAccess');
+  const fTic = document.getElementById('filterTicket');
+  const fTnA = document.getElementById('filterTnA');
+
+  function setFilter(key) {
+    activeFilter = key;
+    setActive(fAll, key==="all");
+    setActive(fPay, key==="payment");
+    setActive(fAcc, key==="access_control");
+    setActive(fTic, key==="ticketing");
+    setActive(fTnA, key==="time_attendance");
+    renderMarkers();
+  }
+  fAll.onclick = () => setFilter("all");
+  fPay.onclick = () => setFilter("payment");
+  fAcc.onclick = () => setFilter("access_control");
+  fTic.onclick = () => setFilter("ticketing");
+  fTnA.onclick = () => setFilter("time_attendance");
+
+  // Initial render
+  updateLegend();
+  renderMarkers();
+</script>
+</body>
+</html>
